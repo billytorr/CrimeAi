@@ -407,12 +407,26 @@ function ProtectorPanel({ profile, userId, email, onProfile }: { profile: Profil
 // before the plan flips.
 function IapPitch({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile) => void }) {
   const [products, setProducts] = useState<IapProduct[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
 
-  useEffect(() => {
-    loadIapProducts().then(setProducts).catch(() => setErr("Couldn't load plans from the App Store. Pull to refresh or try again later."));
-  }, []);
+  // An EMPTY product list is the telling failure: StoreKit returns nothing
+  // when the Paid Apps agreement isn't Active, the products don't exist /
+  // aren't "Ready to Submit" in App Store Connect, the IDs mismatch, or a
+  // newly created product is still propagating. Say so on screen instead of
+  // leaving dead buttons.
+  const fetchProducts = () => {
+    setErr(""); setLoaded(false);
+    loadIapProducts()
+      .then((p) => {
+        setProducts(p);
+        if (!p.length) setErr("Plans aren't available from the App Store yet. If you're setting this up: check that the Paid Applications agreement is Active and both subscription products are 'Ready to Submit' in App Store Connect — new products can take a few hours to appear.");
+      })
+      .catch((e) => setErr(`Couldn't reach the App Store: ${(e as Error).message}`))
+      .finally(() => setLoaded(true));
+  };
+  useEffect(() => { fetchProducts(); }, []);
 
   const monthly = products.find((p) => p.id === IAP_IDS.monthly);
   const yearly = products.find((p) => p.id === IAP_IDS.yearly);
@@ -456,14 +470,19 @@ function IapPitch({ profile, onProfile }: { profile: Profile; onProfile: (p: Pro
         <button onClick={() => buy(IAP_IDS.monthly)} disabled={!monthly || !!busy}
           className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-60">
           <span>{busy === IAP_IDS.monthly ? "Purchasing…" : "Monthly"}</span>
-          <span>{monthly?.displayPrice ?? "…"}/mo</span>
+          <span>{monthly ? `${monthly.displayPrice}/mo` : loaded ? "Unavailable" : "Loading…"}</span>
         </button>
         <button onClick={() => buy(IAP_IDS.yearly)} disabled={!yearly || !!busy}
           className="flex w-full items-center justify-between rounded-xl border border-brand/40 bg-brand/10 px-4 py-3 text-sm font-bold text-brand active:scale-[0.99] disabled:opacity-60">
           <span>{busy === IAP_IDS.yearly ? "Purchasing…" : `Yearly${savingPct ? ` — save ${savingPct}%` : ""}`}</span>
-          <span>{yearly?.displayPrice ?? "…"}/yr</span>
+          <span>{yearly ? `${yearly.displayPrice}/yr` : loaded ? "Unavailable" : "Loading…"}</span>
         </button>
       </div>
+      {loaded && !products.length && (
+        <button onClick={fetchProducts} className="mt-2 w-full rounded-xl border border-ink/15 py-2.5 text-xs font-semibold text-ink2 active:scale-[0.99]">
+          Try loading plans again
+        </button>
+      )}
       <button onClick={restore} disabled={!!busy}
         className="mt-2 w-full text-center text-xs font-medium text-ink2 underline-offset-2 active:underline disabled:opacity-60">
         {busy === "restore" ? "Checking…" : "Restore Purchases"}
