@@ -61,11 +61,11 @@ export default function GuardianPanel({ lat, lon }: { lat: number; lon: number }
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
             <Stat label="Watch Points" value={g.watchPoints.settled} sub={g.watchPoints.pending > 0 ? `${g.watchPoints.pending} pending` : "all settled"} />
-            <Stat label="Verified reports" value={g.accuracy.verified} sub={g.accuracy.rejected > 0 ? `${g.accuracy.rejected} rejected` : "none rejected"} />
+            <Stat label="Verified alerts" value={g.accuracy.verified} sub={g.accuracy.rejected > 0 ? `${g.accuracy.rejected} rejected` : "none rejected"} />
           </div>
           {g.guardianPoints.pending > 0 && (
             <p className="mt-2 text-[11px] leading-relaxed text-ink3">
-              Pending points settle once your reports are confirmed by neighbors or matched to an official record.
+              Pending points settle once your alerts are confirmed by neighbors or matched to an official record.
             </p>
           )}
         </div>

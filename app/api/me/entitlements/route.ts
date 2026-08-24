@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     const { serverDb } = await import("@/lib/payments/serverdb");
     const db = serverDb(true);
     const { data } = await db.from("tier_subscriptions")
-      .select("plan_id, status, current_period_start, current_period_end, grace_until, price_id, cancel_at_period_end")
+      .select("plan_id, status, current_period_start, current_period_end, grace_until, price_id, cancel_at_period_end, provider")
       .eq("user_id", userId).maybeSingle();
     return { sub: data };
   })();
@@ -48,6 +48,6 @@ export async function GET(req: NextRequest) {
     status: sub?.status ?? "none",
     renews_at: sub?.current_period_end ?? null,
     cancel_at_period_end: !!sub?.cancel_at_period_end,
-    source: "authorize_net",
+    source: (sub as any)?.provider || "authorize_net",
   });
 }

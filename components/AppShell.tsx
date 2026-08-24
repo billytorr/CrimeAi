@@ -146,7 +146,7 @@ export default function AppShell({
     >
       <div className="relative flex-1 overflow-hidden">
         {tab === "feed" && <FeedScreen account={acct} onCompose={() => setComposing("post")} onSos={() => setSosOpen(true)} onSearch={() => setSearchOpen(true)} refreshKey={refreshKey} />}
-        {tab === "map" && <MapScreen profile={profile} refreshKey={refreshKey} onReport={() => setComposing("report")} />}
+        {tab === "map" && <MapScreen profile={profile} refreshKey={refreshKey} />}
         {tab === "ask" && <AskScreen account={acct} name={account.name} profile={profile} stats={stats} seed={askSeed} onSeedConsumed={() => setAskSeed(null)} />}
         {tab === "inbox" && <InboxScreen account={acct} refreshKey={refreshKey} />}
         {tab === "you" && (

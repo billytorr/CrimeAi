@@ -286,7 +286,8 @@ function Corroborate({ reportId }: { reportId: string }) {
 }
 
 function Badge({ post }: { post: Post }) {
-  if (post.kind === "report" && post.category) return <span className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: `${catColor(post.category)}22`, color: catColor(post.category) }}><Report size={11} />REPORT</span>;
+  // "report"-kind posts predate tabling the reporting feature (guideline
+  // 1.7); they render as regular posts with no REPORT affordances.
   if (post.kind === "thread") return <span className="flex items-center gap-1 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300"><ThreadIcon size={11} />THREAD</span>;
   if (post.kind === "reel") return <span className="flex items-center gap-1 rounded bg-pink-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-pink-300"><Film size={11} />REEL</span>;
   return null;
@@ -474,12 +475,6 @@ function StandardCard(v: V) {
       {post.thread && post.thread.length > 0 && <div className="mt-2 space-y-2 border-l-2 border-violet-500/40 pl-3">{post.thread.map((t, i) => <p key={i} className="text-[14px] leading-relaxed text-ink2">{t}</p>)}</div>}
       {hasMedia && <div className="mt-2.5"><Media post={post} /></div>}
       {post.tags && post.tags.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{post.tags.map((t) => <span key={t} className="text-xs text-blu">#{t}</span>)}</div>}
-      {post.kind === "report" && (
-        <div className="mt-2 flex items-center gap-3">
-          <span className="flex items-center gap-1 text-xs text-brand"><Pin size={12} /> Pinned on the map</span>
-          {!post.mine && <Corroborate reportId={post.id} />}
-        </div>
-      )}
       <ActionBar {...v} />
     </article>
   );

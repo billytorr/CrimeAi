@@ -5,9 +5,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Profile } from "@/lib/auth";
 import type { Incident } from "@/lib/types";
-import { milesBetween, timeAgo } from "@/lib/data";
-import { reportsForMap, type Post } from "@/lib/social";
-import { CATEGORIES, normalizeCat, catSeverity } from "@/lib/categories";
+import { timeAgo } from "@/lib/data";
+import { CATEGORIES } from "@/lib/categories";
 import { Search, Home, Plus, Pin, Flame } from "@/components/Icons";
 
 const Map = dynamic(() => import("@/components/Map"), { ssr: false });
@@ -64,22 +63,9 @@ function DragScroll({ className, children }: { className: string; children: Reac
   );
 }
 
-// Community reports use the shared taxonomy directly; normalizeCat maps
-// legacy composer ids (theft/harassment/unknown…) onto it.
-function reportToIncident(post: Post): Incident {
-  const cat = normalizeCat(post.category) as Incident["category"];
-  return {
-    incident_id: post.id, source: "community", source_label: `Community · ${post.author}`, verified: false,
-    category: cat, type: post.text.slice(0, 40) || "Community report",
-    neighborhood: post.neighborhood, block: "Community report", lat: post.lat, lon: post.lon,
-    occurred_at: post.createdAt, reported_at: post.createdAt,
-    severity: catSeverity(post.category), confidence: 0.4, corroborating_sources: [],
-  };
-}
-
 interface Center { lat: number; lon: number; neighborhood: string }
 
-export default function MapScreen({ profile, refreshKey, onReport }: { profile: Profile; refreshKey: number; onReport: () => void }) {
+export default function MapScreen({ profile, refreshKey }: { profile: Profile; refreshKey: number }) {
   const home = profile.location;
   const [center, setCenter] = useState<Center>({ lat: home.lat, lon: home.lon, neighborhood: home.neighborhood });
   const [query, setQuery] = useState("");
@@ -87,7 +73,6 @@ export default function MapScreen({ profile, refreshKey, onReport }: { profile: 
   const [searchErr, setSearchErr] = useState("");
 
   const [apiIncidents, setApiIncidents] = useState<Incident[]>([]);
-  const [communityReports, setCommunityReports] = useState<Post[]>([]);
   const [radius, setRadius] = useState(profile.alerts.radiusMiles || 1.5);
   const [days, setDays] = useState(30);
   const [active, setActive] = useState<string[]>([]);
@@ -125,21 +110,9 @@ export default function MapScreen({ profile, refreshKey, onReport }: { profile: 
     );
   }, [center.lat, center.lon, radius, days, active]);
 
-  useEffect(() => {
-    let cancel = false;
-    reportsForMap().then((r) => { if (!cancel) setCommunityReports(r); });
-    return () => { cancel = true; };
-  }, [refreshKey]);
-
-  const incidents = useMemo(() => {
-    const cutoff = Date.now() - days * 86400000;
-    const reports = communityReports
-      .filter((p) => +new Date(p.createdAt) >= cutoff)
-      .filter((p) => milesBetween(center.lat, center.lon, p.lat, p.lon) <= radius)
-      .filter((p) => active.length === 0 || active.includes(normalizeCat(p.category)))
-      .map(reportToIncident);
-    return [...apiIncidents, ...reports];
-  }, [apiIncidents, communityReports, center.lat, center.lon, radius, days, active]);
+  // Community report pins are TABLED with the reporting feature (guideline
+  // 1.7) — the map shows official open-data incidents only.
+  const incidents = apiIncidents;
 
   const toggle = (id: string) => setActive((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
   const sorted = useMemo(() => [...incidents].sort((a, b) => +new Date(b.occurred_at) - +new Date(a.occurred_at)), [incidents]);
@@ -148,10 +121,8 @@ export default function MapScreen({ profile, refreshKey, onReport }: { profile: 
     <div className="relative h-full">
       <Map lat={center.lat} lon={center.lon} radiusMiles={radius} incidents={incidents} heat={heat} />
 
-      {/* report FAB */}
-      <button onClick={onReport} className="absolute bottom-[230px] right-4 z-[1050] grid h-14 w-14 place-items-center rounded-full bg-brand text-white shadow-lg active:scale-95" aria-label="Report"><Plus size={24} /></button>
-      {/* hotspot (heat) toggle — compact, tucked under the report FAB */}
-      <button onClick={() => setHeat((h) => !h)} className={`absolute bottom-[176px] right-[22px] z-[1050] grid h-11 w-11 place-items-center rounded-full shadow-lg backdrop-blur transition active:scale-95 ${heat ? "bg-brand text-white" : "border border-ink/10 bg-shell/90 text-ink2"}`} aria-label="Toggle hotspot view"><Flame size={19} /></button>
+      {/* hotspot (heat) toggle */}
+      <button onClick={() => setHeat((h) => !h)} className={`absolute bottom-[230px] right-4 z-[1050] grid h-11 w-11 place-items-center rounded-full shadow-lg backdrop-blur transition active:scale-95 ${heat ? "bg-brand text-white" : "border border-ink/10 bg-shell/90 text-ink2"}`} aria-label="Toggle hotspot view"><Flame size={19} /></button>
 
       {/* top controls */}
       <div className="safe-top pointer-events-none absolute inset-x-0 top-0 z-[1000] space-y-2.5 px-4 pt-4">

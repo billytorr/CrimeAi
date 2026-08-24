@@ -13,6 +13,9 @@ import { supabase, supabaseEnabled } from "@/lib/supabase";
 import { accountHandle } from "@/lib/auth";
 import { apiUrl, authHeaders } from "@/lib/api";
 import { usePaymentRegion } from "@/lib/pay/regionPolicy";
+import { isNativeIOS } from "@/lib/native/appleAuth";
+import { IAP_IDS, loadIapProducts, purchaseProtector, restorePurchases, manageAppleSubscription, type IapProduct } from "@/lib/pay/iap";
+import { getCurrentAccount } from "@/lib/auth";
 import { CATEGORIES } from "@/lib/categories";
 import { useLang, useT } from "@/components/LanguageProvider";
 import { LANGS } from "@/lib/i18n";
@@ -130,8 +133,8 @@ export default function SettingsScreen({
         {/* what CrimeAI remembers about you — transparency + control */}
         <MemorySection />
 
-        {/* ID verification — the way back for anyone who skipped onboarding */}
-        <VerificationSection />
+        {/* ID verification UI is TABLED with crime reporting (guideline 1.7);
+            the backend + VerificationSection stay for when LE partnerships land. */}
 
         {/* app lock — device-scoped, hidden entirely where biometry can't run */}
         <AppLockSection />
@@ -340,9 +343,13 @@ function ProtectorPanel({ profile, userId, email, onProfile }: { profile: Profil
     );
   }
 
-  // PaymentRegionPolicy (Guideline 3.1.1(a)): outside an allowed storefront
-  // the ENTIRE pitch — prices, CTA, checkout link — must not render. The free
-  // tier stays fully usable; this panel simply doesn't exist there.
+  // iOS sells Protector through Apple In-App Purchase (Guideline 3.1.1) —
+  // native StoreKit sheet, no external link, valid in every storefront.
+  if (isNativeIOS()) return <IapPitch onProfile={(p2) => onProfile(p2)} profile={profile} />;
+
+  // Web/Android keep the external checkout; PaymentRegionPolicy still gates
+  // that path — outside an allowed storefront the pitch doesn't render and
+  // the free tier stays fully usable.
   if (region !== "allowed") return null;
 
   // Settings makes the PITCH; the pricing page makes the comparison. Keeping
@@ -393,6 +400,82 @@ function ProtectorPanel({ profile, userId, email, onProfile }: { profile: Profil
 
 // Saved places (home, work, school…) — backed by /api/locations, where the
 // plan's limit is enforced atomically server-side. UI shows the limit only.
+
+// Protector purchase on iOS — Apple In-App Purchase (Guideline 3.1.1).
+// Localized prices come from StoreKit; the annual saving is computed from the
+// two live prices, never hardcoded. Every transaction is verified server-side
+// before the plan flips.
+function IapPitch({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile) => void }) {
+  const [products, setProducts] = useState<IapProduct[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    loadIapProducts().then(setProducts).catch(() => setErr("Couldn't load plans from the App Store. Pull to refresh or try again later."));
+  }, []);
+
+  const monthly = products.find((p) => p.id === IAP_IDS.monthly);
+  const yearly = products.find((p) => p.id === IAP_IDS.yearly);
+  const savingPct = monthly && yearly && monthly.price > 0
+    ? Math.round((1 - yearly.price / (monthly.price * 12)) * 100)
+    : null;
+
+  async function buy(id: string) {
+    if (busy) return;
+    setBusy(id); setErr("");
+    try {
+      const ok = await purchaseProtector(id);
+      if (ok) { const acct = await getCurrentAccount(); if (acct?.profile) onProfile(acct.profile); }
+    } catch (e) { setErr((e as Error).message); }
+    finally { setBusy(null); }
+  }
+
+  async function restore() {
+    if (busy) return;
+    setBusy("restore"); setErr("");
+    try {
+      const ok = await restorePurchases();
+      if (ok) { const acct = await getCurrentAccount(); if (acct?.profile) onProfile(acct.profile); }
+      else setErr("No active Protector subscription found for this Apple ID.");
+    } catch (e) { setErr((e as Error).message); }
+    finally { setBusy(null); }
+  }
+
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <ProBadge size={18} />
+        <span className="text-sm font-semibold">Become a Protector</span>
+      </div>
+      <p className="mt-1.5 text-xs leading-relaxed text-ink2">
+        A wider alert radius, full incident history, a deeper Safety Score breakdown and the red shield beside your
+        name. Auto-renews until cancelled — manage or cancel any time in your App Store settings.
+      </p>
+      {err && <p className="mt-2 text-xs text-red-400">{err}</p>}
+      <div className="mt-3 space-y-2">
+        <button onClick={() => buy(IAP_IDS.monthly)} disabled={!monthly || !!busy}
+          className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-60">
+          <span>{busy === IAP_IDS.monthly ? "Purchasing…" : "Monthly"}</span>
+          <span>{monthly?.displayPrice ?? "…"}/mo</span>
+        </button>
+        <button onClick={() => buy(IAP_IDS.yearly)} disabled={!yearly || !!busy}
+          className="flex w-full items-center justify-between rounded-xl border border-brand/40 bg-brand/10 px-4 py-3 text-sm font-bold text-brand active:scale-[0.99] disabled:opacity-60">
+          <span>{busy === IAP_IDS.yearly ? "Purchasing…" : `Yearly${savingPct ? ` — save ${savingPct}%` : ""}`}</span>
+          <span>{yearly?.displayPrice ?? "…"}/yr</span>
+        </button>
+      </div>
+      <button onClick={restore} disabled={!!busy}
+        className="mt-2 w-full text-center text-xs font-medium text-ink2 underline-offset-2 active:underline disabled:opacity-60">
+        {busy === "restore" ? "Checking…" : "Restore Purchases"}
+      </button>
+      <p className="mt-2 text-[11px] leading-relaxed text-ink3">
+        Payment is charged to your Apple ID. Subscriptions renew automatically unless cancelled at least 24 hours
+        before the period ends, and can be managed in your App Store account settings.
+      </p>
+    </div>
+  );
+}
+
 // In-app subscription management (App Store remediation Phase 4.5): plan,
 // renewal date, status — and a NATIVE two-step cancel that calls our backend,
 // which calls the Authorize.Net ARB cancel. The user is never sent to a web
@@ -400,6 +483,7 @@ function ProtectorPanel({ profile, userId, email, onProfile }: { profile: Profil
 // paid period runs out.
 function ManageSubscription({ userId }: { userId: string }) {
   const [renewsAt, setRenewsAt] = useState<string | null>(null);
+  const [source, setSource] = useState<string>("authorize_net");
   const [cancelled, setCancelled] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -411,7 +495,7 @@ function ManageSubscription({ userId }: { userId: string }) {
         const h = await authHeaders();
         const r = await fetch(apiUrl("/api/me/entitlements"), { headers: h });
         const d = await r.json();
-        if (r.ok) { setRenewsAt(d.renews_at || null); setCancelled(!!d.cancel_at_period_end); }
+        if (r.ok) { setRenewsAt(d.renews_at || null); setCancelled(!!d.cancel_at_period_end); setSource(d.source || "authorize_net"); }
       } catch { /* facts are cosmetic; cancel still works without them */ }
     })();
   }, [userId]);
@@ -430,6 +514,20 @@ function ManageSubscription({ userId }: { userId: string }) {
   }
 
   const date = renewsAt ? new Date(renewsAt).toLocaleDateString() : null;
+
+  // App Store subscriptions are managed and cancelled through Apple — the
+  // native manage sheet handles upgrade/downgrade/cancel.
+  if (source === "app_store") {
+    return (
+      <div className="mt-2 flex items-center gap-4">
+        {date && <span className="text-[11px] text-ink3">{cancelled ? `Protector until ${date}` : `Renews ${date}`}</span>}
+        <button onClick={() => { manageAppleSubscription().catch(() => {}); }}
+          className="text-xs font-medium text-ink2 underline-offset-2 active:underline">
+          Manage or cancel in App Store
+        </button>
+      </div>
+    );
+  }
 
   if (cancelled) {
     return (
@@ -571,7 +669,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
           <span className="font-semibold text-ink2">What's kept:</span> identity-verification and legal-consent records, only where the law requires us to retain them.
         </p>
         <p className="mb-2 text-xs leading-relaxed text-ink3">
-          <span className="font-semibold text-ink2">Protector subscription:</span> if you have one, it's cancelled as part of deletion — no further charges. This cannot be undone.
+          <span className="font-semibold text-ink2">Protector subscription:</span> if you subscribed on our website, it's cancelled as part of deletion — no further charges. App Store subscriptions are cancelled in your Apple account settings (deletion doesn't bill you again either way). This cannot be undone.
         </p>
         <button onClick={() => setConfirming(true)} className="w-full rounded-xl border border-red-500/30 bg-red-500/10 py-3 text-sm font-semibold text-red-400 active:scale-[0.99]">Delete account</button>
       </>

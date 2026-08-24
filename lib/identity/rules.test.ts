@@ -77,17 +77,19 @@ describe("Rule 3 (revised) — posting stays identity-free", () => {
     expect(schema).not.toMatch(/identity_status|identity_level|identity_events/i);
   });
 
-  it("the composer gates the REPORT tab, not the POST tab", () => {
+  // Crime reporting is TABLED until law-enforcement partnerships exist (App
+  // Store Guideline 1.7, Aug 2026 review). The invariant flips: the composer
+  // must expose NO reporting surface, and posting stays identity-free.
+  it("the composer exposes no REPORT tab while reporting is tabled", () => {
     const src = read("components/ComposeSheet.tsx");
-    // reporting is gated…
-    expect(src, "the report tab must consult verification").toMatch(/idv\.verified/);
-    // …and posting is not: setTab("post") must never be behind a check
-    const postBtn = src.slice(src.lastIndexOf("<button", src.indexOf('setTab("post")')), src.indexOf('setTab("post")') + 40);
-    expect(postBtn, "POST must not be conditioned on verification").not.toMatch(/verified|idv\./);
+    expect(src, "no report tab button may render").not.toMatch(/setTab\("report"\)/);
+    expect(src, "no verification gate should remain in the composer").not.toMatch(/idv\.verified|needsVerify/);
+    expect(src, "guideline marker documents WHY it's gone").toMatch(/1\.7/);
   });
 
-  it("an unverified user is redirected to POST rather than blocked outright", () => {
+  it("posting remains identity-free", () => {
     const src = read("components/ComposeSheet.tsx");
-    expect(src).toMatch(/setTab\("post"\);\s*setNeedsVerify\(true\)/);
+    const postBtn = src.slice(src.lastIndexOf("<button", src.indexOf('setTab("post")')), src.indexOf('setTab("post")') + 40);
+    expect(postBtn, "POST must not be conditioned on verification").not.toMatch(/verified|idv\./);
   });
 });

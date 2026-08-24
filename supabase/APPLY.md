@@ -128,3 +128,5 @@ when a feature "just doesn't work" on one environment but not another.
 - `verify-engagement.sql` — diagnostic: proves every like/comment is backed by a real account (run before/after personas.sql).
 
 - `account-deletion-audit.sql` — service-role-only audit log for in-app account deletions (hashed user id). Required for App Store remediation Phase 2.
+
+- `appstore.sql` — provider + Apple original-transaction id on tier_subscriptions. REQUIRED for the In-App Purchase pivot.
