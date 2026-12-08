@@ -15,7 +15,12 @@ interface Props {
 }
 
 const isLight = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "light";
-const tileUrl = () => `https://{s}.basemaps.cartocdn.com/${isLight() ? "light_all" : "dark_all"}/{z}/{x}/{y}{r}.png`;
+// CARTO has only served raster basemap tiles to requests carrying an API key
+// since 25 Sept 2026 — without one every tile is an "API KEY REQUIRED"
+// watermark. The key is a public, client-side value (it travels in each tile
+// request); it is supplied at build time and never committed.
+const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_BASEMAP_KEY || "";
+const tileUrl = () => `https://{s}.basemaps.cartocdn.com/${isLight() ? "light_all" : "dark_all"}/{z}/{x}/{y}{r}.png${CARTO_KEY ? `?key=${CARTO_KEY}` : ""}`;
 // "You are here" uses brand blue — red is reserved for incidents.
 const homeColor = () => (isLight() ? "#0059A9" : "#5b9bff");
 
